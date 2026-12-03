@@ -6,25 +6,48 @@ The project implements a complete RAG pipeline: PDF preprocessing, structure-awa
 
 The assistant is designed to answer questions using information retrieved from the supplied vehicle documentation rather than relying on the language model's general knowledge.
 
+The assistant supports **Polish and English**, automatically detects the language of each question, and instructs the local Bielik 11B model to respond in that language, even when the retrieved documentation is in Polish.
+
 ---
 
 ## Demo
 
-![RAV4 RAG Assistant](assets/rav4-rag-demo.jpg)
+### Live application demo
+
+![Toyota RAV4 RAG Assistant — live FastAPI and Bielik 11B demo](docs/demo_Toyota_RAG.gif)
+
+The recording demonstrates the running web interface connected to the FastAPI backend. Questions are submitted interactively, and the locally hosted **Bielik 11B v2.3 Instruct (Q8_0)** generates answers in real time using retrieved fragments of the Toyota RAV4 owner's manual.
+
+The application supports Polish and English questions, automatic language detection, technical question answering and rejection of unrelated requests.
 
 Example questions:
 
 - How can the luggage compartment be opened when the 12V battery is discharged?
-- How can the PCS system be disabled?
-- What should I do if the gear selector cannot be operated?
+- What are the differences between ECO, NORMAL, and SPORT driving modes in the Toyota RAV4 Hybrid?
+- Czym różnią się tryby jazdy ECO, NORMAL i SPORT w Toyocie RAV4 Hybrid?
+- What type of coolant should I buy and use for my Toyota RAV4 Hybrid?
 
-The assistant is also instructed to reject questions that cannot be answered from the retrieved documentation.
+An out-of-scope test, such as **How do I cook traditional Polish bigos?**, demonstrates the intended refusal behavior when the retrieved documentation does not support an answer.
 
-For example, when asked:
+### Development screenshots
 
-> Jak ugotować bigos?
+#### Source manual preview
 
-the assistant reports that this information was not found in the supplied context.
+![Example pages from the Toyota RAV4 owner's manual](docs/manual_prev.png)
+
+Selected pages illustrate the structure of the Polish source documentation used for PDF extraction and retrieval. The complete manual is not distributed with the repository.
+
+#### Local development environment
+
+![Local Python environment and console](docs/env%20console.png)
+
+A screenshot of the local development environment used to run the application.
+
+#### LLM prompt configuration
+
+![Generator implementation and system prompt](docs/prompt_generator.png)
+
+A preview of the generator code and its prompt, which instructs the model to stay grounded in the retrieved context and use the required response language.
 
 ---
 
@@ -59,6 +82,7 @@ Toyota RAV4 Owner's Manual (PDF)
               │
               ▼
        Context + Question
+       + detected language
               │
               ▼
         Bielik 11B LLM
@@ -83,6 +107,7 @@ Toyota RAV4 Owner's Manual (PDF)
 - FAISS
 - `BAAI/bge-reranker-v2-m3`
 - Ollama
+- `langdetect` (automatic question language detection)
 - `SpeakLeash/bielik-11b-v2.3-instruct:Q8_0`
 - FastAPI
 - Uvicorn
@@ -178,12 +203,27 @@ SpeakLeash/bielik-11b-v2.3-instruct:Q8_0
 
 through Ollama.
 
+Before generation, `langdetect` identifies the language of the original question. Python maps Polish (`pl`) and English (`en`) to an explicit response-language instruction in the user prompt. Other detected languages currently fall back to English.
+
 The system prompt instructs the model to:
 
 - answer using the supplied context,
 - avoid inventing missing procedures or settings,
 - avoid filling gaps using its own knowledge,
-- report when the required information cannot be found in the documentation.
+- report when the required information cannot be found in the supplied context,
+- respond in the explicitly requested language, translating relevant context when necessary,
+- combine supported information from multiple retrieved chunks,
+- preserve technical values, units and safety warnings,
+- avoid generating page numbers or document references.
+
+### Bilingual question answering
+
+| Question language | Source documentation | Expected response language |
+| --- | --- | --- |
+| Polish | Polish | Polish |
+| English | Polish | English |
+
+Multilingual E5 embeddings and the multilingual reranker support cross-language retrieval, while explicit language instructions guide answer generation. Language detection and prompt constraints improve consistency but do not guarantee that every generated answer is correct or in the requested language.
 
 ### 7. API
 
@@ -215,6 +255,8 @@ Questions and generated answers are displayed as a simple conversation.
 rav4-rag-assistant/
 │
 ├── data/
+│   ├── documents/             # Local source PDF (excluded from Git)
+│   ├── processed/             # Generated data (excluded from Git)
 │   └── .gitkeep
 │
 ├── src/
@@ -235,6 +277,12 @@ rav4-rag-assistant/
 │
 ├── assets/
 │   └── rav4-rag-demo.jpg
+│
+├── docs/
+│   ├── demo_Toyota_RAG.gif
+│   ├── env console.png
+│   ├── manual_prev.png
+│   └── prompt_generator.png
 │
 ├── requirements.txt
 ├── .gitignore
@@ -323,6 +371,8 @@ conda activate rag-project
 ```bash
 pip install -r requirements.txt
 ```
+
+The dependency list is pending an update to reflect the latest implementation. In particular, automatic language detection requires `langdetect` (`pip install langdetect`) if it is not already installed.
 
 A CUDA-enabled PyTorch installation can be used to accelerate embedding generation and model-based reranking.
 
@@ -510,7 +560,24 @@ An unrelated question can be used to test whether the system remains grounded in
 Jak ugotować bigos?
 ```
 
-The assistant should report that the requested information was not found in the supplied documentation.
+The assistant should report that the requested information was not found in the supplied context.
+
+Additional English-language test questions:
+
+```text
+How do I activate the windshield heating system in my Toyota RAV4?
+What is the normal voltage range for the 12V auxiliary battery in a Toyota RAV4 Hybrid?
+How can I manually open the tailgate of my Toyota RAV4 if the 12V battery is completely discharged?
+What are the differences between ECO, NORMAL, and SPORT driving modes in the Toyota RAV4 Hybrid?
+What type of coolant should I buy and use for my Toyota RAV4 Hybrid?
+How do I cook traditional Polish bigos?
+```
+
+Compare the driving-mode question with its Polish equivalent to test language switching and answer consistency:
+
+```text
+Czym różnią się tryby jazdy ECO, NORMAL i SPORT w Toyocie RAV4 Hybrid?
+```
 
 ---
 
@@ -518,7 +585,7 @@ The assistant should report that the requested information was not found in the 
 
 ### Why E5?
 
-`multilingual-e5-base` provides multilingual semantic embeddings and works well with Polish queries and documentation.
+`multilingual-e5-base` provides multilingual semantic embeddings and supports semantic retrieval for both Polish and English queries against Polish documentation.
 
 ### Why FAISS?
 
@@ -549,7 +616,9 @@ Current limitations include:
 - local LLM inference through Ollama,
 - no persistent conversational memory,
 - no formal retrieval evaluation dataset yet,
-- page-level source citations are not yet exposed in the web interface,
+- page-level source citations are intentionally omitted in the current version,
+- automatic language detection and LLM language adherence may be imperfect,
+- bilingual response accuracy has not yet been formally benchmarked,
 - some information stored in tables may require improved extraction or retrieval,
 - running the complete application currently requires access to an appropriate source manual.
 
@@ -562,7 +631,7 @@ Planned improvements include:
 - automated RAG evaluation dataset,
 - retrieval metrics such as Recall@K,
 - improved document metadata,
-- page-level source citations,
+- optional verified source citations (future consideration),
 - multi-document support,
 - configurable LLM providers,
 - API-based LLM generation for public deployment,
@@ -589,6 +658,7 @@ The goal was not only to use an existing RAG framework, but to implement and und
 - cross-encoder reranking,
 - context construction,
 - grounded LLM generation,
+- automatic language detection and bilingual question answering,
 - REST API integration,
 - web interface.
 
