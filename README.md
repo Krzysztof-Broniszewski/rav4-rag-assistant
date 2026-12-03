@@ -29,6 +29,14 @@ Example questions:
 
 An out-of-scope test, such as **How do I cook traditional Polish bigos?**, demonstrates the intended refusal behavior when the retrieved documentation does not support an answer.
 
+### Local GPU inference demo — Ollama and Bielik 11B
+
+![Local Bielik 11B GPU inference with Ollama](docs/demo_ollama_Bielik_11B.gif)
+
+This recording demonstrates **Bielik 11B v2.3 Instruct (Q8_0)** running locally through Ollama on an **NVIDIA GeForce RTX 3090 with 24 GB of VRAM**, using GPU-accelerated inference without an external LLM API.
+
+Unlike the main application demo, this recording shows standalone LLM inference in the local terminal, independently of the Toyota RAV4 retrieval pipeline.
+
 ### Development screenshots
 
 #### Source manual preview
@@ -280,6 +288,7 @@ rav4-rag-assistant/
 │
 ├── docs/
 │   ├── demo_Toyota_RAG.gif
+│   ├── demo_ollama_Bielik_11B.gif
 │   ├── env console.png
 │   ├── manual_prev.png
 │   └── prompt_generator.png
@@ -405,6 +414,8 @@ src/rag/generator.py
 ```
 
 Because the current version performs local LLM inference, sufficient RAM/VRAM and disk space are recommended.
+
+The local GPU inference setup used for the demonstration is an NVIDIA GeForce RTX 3090 (24 GB VRAM). See the [standalone Ollama demo](#local-gpu-inference-demo--ollama-and-bielik-11b) above.
 
 ---
 
